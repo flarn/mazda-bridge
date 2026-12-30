@@ -1,0 +1,14 @@
+services:
+  mazda-bridge:
+    build: .
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8079:8080"]
+    volumes: ["mazda-data:/data"]
+    env_file: .env
+volumes:
+  mazda-data:

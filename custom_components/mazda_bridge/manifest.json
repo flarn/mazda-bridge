@@ -1,0 +1,14 @@
+{
+  "domain": "mazda_bridge",
+  "name": "Mazda Bridge",
+  "codeowners": ["@flarn"],
+  "config_flow": true,
+  "dependencies": ["mqtt"],
+  "documentation": "https://github.com/flarn/mazda-bridge",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/flarn/mazda-bridge/issues",
+  "mqtt": ["mazda/v1/bridges/+/manifest"],
+  "requirements": [],
+  "version": "0.1.0"
+}

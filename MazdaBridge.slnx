@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MazdaBridge/MazdaBridge.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MazdaBridge.Tests/MazdaBridge.Tests.csproj" />
+  </Folder>
+</Solution>

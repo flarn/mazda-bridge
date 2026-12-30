@@ -1,0 +1,224 @@
+{
+  "title": "Mazda Bridge",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Mazda Bridge",
+        "description": "The integration uses Home Assistant's existing MQTT connection. Enter the identifier configured for your bridge.",
+        "data": {
+          "bridge_id": "Bridge identifier"
+        }
+      },
+      "confirm": {
+        "title": "Connect Mazda Bridge",
+        "description": "Connect to {name}?"
+      }
+    },
+    "error": {
+      "invalid_bridge_id": "Use letters, digits, underscore or hyphen for the bridge identifier.",
+      "mqtt_unavailable": "Set up the Home Assistant MQTT integration first.",
+      "bridge_unavailable": "The bridge has not published valid vehicle metadata. Start the bridge and try again."
+    },
+    "abort": {
+      "already_configured": "This bridge is already configured.",
+      "invalid_manifest": "The bridge supplied invalid or unsupported metadata."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "range": {
+        "name": "Range"
+      },
+      "odometer": {
+        "name": "Odometer"
+      },
+      "outside_temperature": {
+        "name": "Outside temperature"
+      },
+      "cabin_temperature": {
+        "name": "Cabin temperature"
+      },
+      "auxiliary_battery": {
+        "name": "12 V battery"
+      },
+      "vehicle_updated_at": {
+        "name": "Vehicle status updated"
+      },
+      "charging_power": {
+        "name": "Charging power"
+      },
+      "remaining_charge_time": {
+        "name": "Remaining charge time"
+      },
+      "front_left_tire_pressure": {
+        "name": "Front left tire pressure"
+      },
+      "front_right_tire_pressure": {
+        "name": "Front right tire pressure"
+      },
+      "rear_left_tire_pressure": {
+        "name": "Rear left tire pressure"
+      },
+      "rear_right_tire_pressure": {
+        "name": "Rear right tire pressure"
+      },
+      "target_temperature": {
+        "name": "Climate target temperature"
+      },
+      "battery_min_temperature": {
+        "name": "Battery minimum temperature"
+      },
+      "battery_max_temperature": {
+        "name": "Battery maximum temperature"
+      },
+      "battery_energy": {
+        "name": "Remaining battery energy"
+      },
+      "cabin_fan_speed_level": {
+        "name": "Cabin fan speed level"
+      },
+      "data_freshness": {
+        "name": "Data freshness"
+      },
+      "last_command_status": {
+        "name": "Last command status"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Charging"
+      },
+      "plugged_in": {
+        "name": "Plugged in"
+      },
+      "front_left_door": {
+        "name": "Front left door"
+      },
+      "front_right_door": {
+        "name": "Front right door"
+      },
+      "rear_left_door": {
+        "name": "Rear left door"
+      },
+      "rear_right_door": {
+        "name": "Rear right door"
+      },
+      "trunk": {
+        "name": "Trunk"
+      },
+      "hood": {
+        "name": "Hood"
+      },
+      "charge_port": {
+        "name": "Charge port"
+      },
+      "sunroof": {
+        "name": "Sunroof"
+      },
+      "tire_pressure_low": {
+        "name": "Low tire pressure"
+      },
+      "cabin_fan": {
+        "name": "Cabin fan"
+      },
+      "front_left_window": {
+        "name": "Front left window"
+      },
+      "front_right_window": {
+        "name": "Front right window"
+      },
+      "rear_left_window": {
+        "name": "Rear left window"
+      },
+      "rear_right_window": {
+        "name": "Rear right window"
+      },
+      "remote_climate": {
+        "name": "Remote climate"
+      }
+    },
+    "number": {
+      "ac_charge_limit": {
+        "name": "AC charge limit"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh"
+      },
+      "start_charging": {
+        "name": "Start charging"
+      },
+      "stop_charging": {
+        "name": "Stop charging"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Location"
+      }
+    },
+    "climate": {
+      "climate": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "none": "None",
+              "defrost": "Defrost"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "timeout": {
+      "message": "No completion received from the bridge; command outcome is unknown"
+    },
+    "command_failed": {
+      "message": "Vehicle command failed"
+    },
+    "busy": {
+      "message": "A vehicle command is already in progress"
+    },
+    "unsupported": {
+      "message": "This vehicle does not support the requested command"
+    },
+    "unavailable": {
+      "message": "Mazda Bridge is unavailable"
+    },
+    "connection_lost": {
+      "message": "Bridge connection lost; command outcome is unknown"
+    },
+    "missing_limit": {
+      "message": "An observed charge limit is required"
+    },
+    "invalid_limit": {
+      "message": "Charge limit is outside this vehicle's supported values"
+    },
+    "invalid_preset": {
+      "message": "Unsupported climate preset"
+    },
+    "invalid_mode": {
+      "message": "This vehicle supports remote climate on/off only"
+    },
+    "target_required": {
+      "message": "A target temperature is required"
+    },
+    "requires_on": {
+      "message": "Set temperature requires remote climate on mode"
+    },
+    "missing_defrost": {
+      "message": "Observed defrost state is required to preserve the climate preset"
+    },
+    "invalid_temperature": {
+      "message": "Temperature is outside this vehicle's supported values"
+    },
+    "missing_target": {
+      "message": "An observed target temperature is required before turning climate on"
+    }
+  }
+}

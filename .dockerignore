@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!Directory.Build.props
+!global.json
+!src/
+!src/MazdaBridge/
+!src/MazdaBridge/**/*.cs
+!src/MazdaBridge/*.csproj
+**/obj/
+**/bin/
