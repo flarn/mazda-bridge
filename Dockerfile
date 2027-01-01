@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /work
 COPY Directory.Build.props global.json ./
 COPY src/MazdaBridge/MazdaBridge.csproj src/MazdaBridge/
@@ -6,7 +6,7 @@ RUN dotnet restore src/MazdaBridge
 COPY src/ src/
 RUN dotnet publish src/MazdaBridge -c Release --no-restore -o /publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 RUN mkdir /data && chown app:app /data && chmod 700 /data
 COPY --from=build /publish/ ./

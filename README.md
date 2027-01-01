@@ -1,6 +1,6 @@
 # Mazda Bridge
 
-Unofficial .NET 10 service and native Home Assistant integration for the European Mazda 6e and CX-6e. It uses cached cloud observations every 15 minutes. No hardware or live account has been tested. See [the protocol evidence and limitations](docs/protocol.md).
+Unofficial .NET 11 service and native Home Assistant integration for the European Mazda 6e and CX-6e. It uses cached cloud observations every 15 minutes. No hardware or live account has been tested. See [the protocol evidence and limitations](docs/protocol.md).
 
 **Use a separate, secondary Mazda account with the vehicle shared to it.** Mazda permits one active session per account. Keep your primary account on the phone. Avoid signing in to the bridge account from another device or another integration. A displaced login or rejected refresh stops cloud activity until an operator signs in again. The bridge never retries passwords or requests OTP emails automatically.
 
@@ -34,7 +34,7 @@ MQTT username/password, Mazda email/password and passcode support a `_FILE` suff
 
 ## Offline verification
 
-Use the pinned .NET 10 SDK, Linux or macOS and Python 3.14.2+ in a virtual environment. The test broker must be disposable and isolated. Tests write synthetic retained messages. Run suites sequentially.
+Use the pinned .NET 11 SDK, Linux or macOS and Python 3.14.2+ in a virtual environment. The test broker must be disposable and isolated. Tests write synthetic retained messages. Run suites sequentially.
 
 ```sh
 python -m pip install -r requirements-test.txt
