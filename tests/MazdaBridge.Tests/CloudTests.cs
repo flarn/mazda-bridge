@@ -123,6 +123,126 @@ public sealed class CloudTests : IDisposable
         Assert.DoesNotContain("987654321", Contract.Manifest("home", cloud.Latest));
     }
 
+    private MazdaClient TrustedClient() =>
+        new(http, http, store, time, passcode: "012345", email: "private@example.org", password: "PRIVATE-PASS");
+
+    private void RejectRefresh()
+    {
+        stub.Fail("APP_1_1_02_004");
+        stub.Fail("DENIED");
+    }
+
+    [Fact]
+    public async Task TrustedDeviceRenewsAndReplaysReadWithoutRevokingVehicles()
+    {
+        await Login();
+        var client = TrustedClient();
+        var expirations = 0;
+        client.SessionExpired = () => { expirations++; return Task.CompletedTask; };
+        stub.Ok(Fleet);
+        stub.Ok(Condition);
+        var original = Assert.Single((await client.Poll(default)).Vehicles);
+        RejectRefresh();
+        stub.Ok(new { token = "TRUSTED", refreshToken = "NEW_REFRESH", emailVerify = false });
+        stub.Ok(Fleet);
+        stub.Ok(Condition);
+        var current = Assert.Single((await client.Poll(default)).Vehicles);
+        Assert.Equal(original.VehicleId, current.VehicleId);
+        Assert.Equal(original.Capabilities.Commands, current.Capabilities.Commands);
+        Assert.Equal(0, expirations);
+        Assert.Equal("authenticated", client.Auth.State);
+        Assert.Equal(1, client.Auth.Renewals);
+        Assert.Equal("NEW_REFRESH", store.Load().RefreshToken);
+        Assert.Equal(8, stub.Requests.Count);
+        Assert.EndsWith("/refresh-token", stub.Requests[4].Path);
+        var login = stub.Requests[5];
+        Assert.EndsWith("/login/email-pass-in/v2", login.Path);
+        Assert.Null(login.Token);
+        Assert.Single(stub.DeviceIds.Distinct());
+        Assert.Equal(JsonSerializer.Deserialize<JsonElement>(stub.Requests[0].Body).GetProperty("pubKey").GetString(),
+            JsonSerializer.Deserialize<JsonElement>(login.Body).GetProperty("pubKey").GetString());
+        Assert.Equal(stub.Requests[3].Path, stub.Requests[6].Path);
+        Assert.All(stub.Requests.Skip(6), request => Assert.Equal("TRUSTED", request.Token));
+        Assert.DoesNotContain(stub.Requests, r => r.Path.Contains("send-email"));
+    }
+
+    [Theory]
+    [InlineData("challenge", "credentials_rejected")]
+    [InlineData("missing-flag", "credentials_rejected")]
+    [InlineData("bad-tokens", "credentials_rejected")]
+    [InlineData("denied", "credentials_rejected")]
+    [InlineData("APP_1_1_02_005", "session_displaced")]
+    public async Task UntrustedLoginExpiresWithoutOtpOrStartupRetry(string response, string reason)
+    {
+        await Login();
+        var client = TrustedClient();
+        RejectRefresh();
+        switch (response)
+        {
+            case "challenge": stub.Ok(new { token = "PENDING", refreshToken = "PENDING_REFRESH", emailVerify = true }); break;
+            case "missing-flag": stub.Ok(new { token = "PENDING", refreshToken = "PENDING_REFRESH" }); break;
+            case "bad-tokens": stub.Ok(new { token = " ", refreshToken = "BAD", emailVerify = false }); break;
+            default: stub.Fail(response); break;
+        }
+        Assert.Equal(reason, (await Assert.ThrowsAsync<CloudError>(() => client.Poll(default))).Code);
+        Assert.Equal("session_expired", client.Auth.State);
+        Assert.Null(store.Load().Token);
+        Assert.Null(store.Load().RefreshToken);
+        time.Advance(TimeSpan.FromHours(1));
+        var restarted = TrustedClient();
+        Assert.Equal(reason, restarted.Auth.ErrorCode);
+        await Assert.ThrowsAsync<CloudError>(() => restarted.Poll(default));
+        Assert.Equal(4, stub.Requests.Count);
+        Assert.DoesNotContain(stub.Requests, r => r.Path.Contains("send-email"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisplacementNeverTriggersTrustedLogin(bool duringRefresh)
+    {
+        await Login();
+        var client = TrustedClient();
+        if (duringRefresh) stub.Fail("APP_1_1_02_004");
+        stub.Fail("APP_1_1_02_005");
+        await Assert.ThrowsAsync<CloudError>(() => client.Poll(default));
+        Assert.Equal("session_expired", client.Auth.State);
+        Assert.Equal("session_displaced", client.Auth.ErrorCode);
+        Assert.Equal(duringRefresh ? 3 : 2, stub.Requests.Count);
+        Assert.Null(store.Load().ReloginRetryAfter);
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(10)]
+    public async Task SilentLoginCooldownSurvivesRestart(int minutes)
+    {
+        await Login();
+        RejectRefresh();
+        stub.Ok(new { token = "NEW", refreshToken = "NEW_REFRESH", emailVerify = false });
+        stub.Ok(Fleet);
+        stub.Ok(Condition);
+        await TrustedClient().Poll(default);
+        Assert.Equal(time.GetUtcNow().AddMinutes(10), store.Load().ReloginRetryAfter);
+        time.Advance(TimeSpan.FromMinutes(minutes));
+        var restarted = TrustedClient();
+        RejectRefresh();
+        if (minutes < 10)
+        {
+            await Assert.ThrowsAsync<CloudError>(() => restarted.Poll(default));
+            Assert.Equal("session_expired", restarted.Auth.State);
+            Assert.Equal(8, stub.Requests.Count);
+        }
+        else
+        {
+            stub.Ok(new { token = "NEXT", refreshToken = "NEXT_REFRESH", emailVerify = false });
+            stub.Ok(Fleet);
+            stub.Ok(Condition);
+            await restarted.Poll(default);
+            Assert.Equal("NEXT", store.Load().Token);
+        }
+    }
+
     [Theory]
     [InlineData(true, "session_displaced")]
     [InlineData(false, "credentials_rejected")]
@@ -356,18 +476,22 @@ public sealed class CloudTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task ExpiredSubmitRotatesTokenWithoutReplayingControl()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExpiredSubmitRotatesTokenWithoutReplayingControl(bool trustedLogin)
     {
         await Login();
+        var client = trustedLogin ? TrustedClient() : cloud;
         stub.Ok(Fleet);
         stub.Ok(Condition);
-        var id = (await cloud.Poll(default)).Vehicles.Single().VehicleId;
+        var id = (await client.Poll(default)).Vehicles.Single().VehicleId;
         using var key = store.Load().OpenKey();
         stub.Ok(WireCrypto.Encrypt("ABC", WireCrypto.Encode(key.ExportSubjectPublicKeyInfo())));
         stub.Fail("APP_1_1_02_004");
-        stub.Ok(new { token = "ROTATED", refreshToken = "NEW_REFRESH" });
-        await Assert.ThrowsAsync<CloudError>(() => cloud.Execute(new(id, Guid.NewGuid(), "refresh"),
+        if (trustedLogin) stub.Fail("DENIED");
+        stub.Ok(new { token = "ROTATED", refreshToken = "NEW_REFRESH", emailVerify = false });
+        await Assert.ThrowsAsync<CloudError>(() => client.Execute(new(id, Guid.NewGuid(), "refresh"),
             () => throw new InvalidOperationException(), default));
         Assert.Single(stub.Requests, r => r.Path.EndsWith("condition-inquiry"));
         Assert.Equal("ROTATED", store.Load().Token);
@@ -565,6 +689,7 @@ public sealed class CloudTests : IDisposable
 
     private sealed class Stub : HttpMessageHandler
     {
+        internal readonly List<string> DeviceIds = [];
         internal readonly Queue<Func<HttpResponseMessage>> Responses = new();
         internal readonly List<(string Path, string Body, string? Token)> Requests = [];
         internal void Ok(object data) => Responses.Enqueue(() => new(HttpStatusCode.OK) { Content = JsonContent.Create(new { success = true, data }) });
@@ -575,6 +700,7 @@ public sealed class CloudTests : IDisposable
             Assert.Equal("cma-m.iov.changanauto.com.de", request.RequestUri!.Host);
             Assert.Equal("cma", request.Headers.GetValues("appid").Single());
             Assert.False(request.Headers.Contains("X-Tsp-User-Token"));
+            DeviceIds.Add(request.Headers.GetValues("deviceid").Single());
             Requests.Add((request.RequestUri.AbsolutePath, await request.Content!.ReadAsStringAsync(ct),
                 request.Headers.TryGetValues("authorization", out var tokens) ? tokens.Single() : null));
             return Responses.Dequeue()();

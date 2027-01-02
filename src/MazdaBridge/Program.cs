@@ -16,8 +16,10 @@ try
     try { await journal.LoadAsync(default); }
     catch (IOException) { controls = false; Console.Error.WriteLine("Journal unavailable. Controls disabled."); }
     var http = Enabled("MAZDA_ALLOW_HTTP_OTP_BOOTSTRAP");
+    var email = BridgeOptions.Secret("MAZDA_EMAIL");
+    var password = BridgeOptions.Secret("MAZDA_PASSWORD");
     var cloud = new MazdaClient(auth, api, store, clock, http, controls ? BridgeOptions.Secret("MAZDA_CONTROL_PASSCODE") : null,
-        !http || (BridgeOptions.Secret("MAZDA_EMAIL") != null && BridgeOptions.Secret("MAZDA_PASSWORD") != null));
+        !http || (email != null && password != null), email, password);
     if (args is ["--login"])
     {
         await cloud.Bootstrap(ReadSecret("Email"), ReadSecret("Password"), default);

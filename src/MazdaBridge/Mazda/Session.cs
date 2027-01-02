@@ -11,6 +11,7 @@ internal sealed class Session
     public string? RefreshToken { get; set; }
     public string? ExpiredReason { get; set; }
     public DateTimeOffset? RetryAfter { get; set; }
+    public DateTimeOffset? ReloginRetryAfter { get; set; }
     public DateTimeOffset? OtpRetry { get; set; }
     public Dictionary<string, Guid> Vehicles { get; init; } = [];
 

@@ -2,7 +2,7 @@
 
 Unofficial .NET 11 service and native Home Assistant integration for the European Mazda 6e and CX-6e. It uses cached cloud observations every 15 minutes. No hardware or live account has been tested. See [the protocol evidence and limitations](docs/protocol.md).
 
-**Use a separate, secondary Mazda account with the vehicle shared to it.** Mazda permits one active session per account. Keep your primary account on the phone. Avoid signing in to the bridge account from another device or another integration. A displaced login or rejected refresh stops cloud activity until an operator signs in again. The bridge never retries passwords or requests OTP emails automatically.
+**Use a separate, secondary Mazda account with the vehicle shared to it.** Mazda permits one active session per account. Keep your primary account on the phone. Avoid signing in to the bridge account from another device or another integration. When both `MAZDA_EMAIL` and `MAZDA_PASSWORD` are configured, a rejected refresh can trigger one trusted-device login per ten minutes. This works even with HTTP onboarding disabled. A displaced login, rejected credentials or a new verification challenge requires manual sign-in. The bridge never sends OTP emails automatically.
 
 ## Start with read-only telemetry
 
@@ -26,7 +26,7 @@ Discovery reads the fleet and cached conditions and prints normalized field name
 
 Set `MAZDA_CONTROL_ENABLED=true` and provide a six-digit `MAZDA_CONTROL_PASSCODE` only after checking telemetry and ACLs. Recreate the service to apply changes. Lock/unlock, climate, defrost, a shared maximum charge percentage and explicit wake/refresh have community implementations. Verify the percentage's AC/DC scope before use. Immediate charging start/stop is unavailable in the EU adapter. Refresh has a persistent ten-minute per-car cooldown. If an action times out, check the car before issuing another command.
 
-MQTT username/password, Mazda email/password and passcode support a `_FILE` suffix pointing to a mounted readable secret file instead of the corresponding value. The CLI works without stored email/password. For console onboarding only, set `MAZDA_ALLOW_HTTP_OTP_BOOTSTRAP=true` and supply `MAZDA_EMAIL` and `MAZDA_PASSWORD`. Both OTP routes require an application/json object. Send an empty object to request a code. Browser requests must be same-origin. The JSON routes have no built-in authentication. Keep the loopback binding and restrict access from other containers. Disable onboarding and remove login secrets afterwards.
+MQTT username/password, Mazda email/password and passcode support a `_FILE` suffix pointing to a mounted readable secret file instead of the corresponding value. The CLI works without stored email/password. For console onboarding only, set `MAZDA_ALLOW_HTTP_OTP_BOOTSTRAP=true` and supply `MAZDA_EMAIL` and `MAZDA_PASSWORD`. Both OTP routes require an application/json object. Send an empty object to request a code. Browser requests must be same-origin. The JSON routes have no built-in authentication. Keep the loopback binding and restrict access from other containers. Disable onboarding afterwards. Remove the login secrets too if you want to disable trusted-device renewal.
 
 - `GET /health/live` reports process liveness. `GET /health/ready` requires a usable session, discovery and published MQTT cache, otherwise it returns 503 with a reason.
 - `GET /api/status` returns the console schema, without credentials, GPS, raw vehicle IDs or upstream messages.

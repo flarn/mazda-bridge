@@ -20,7 +20,7 @@ internal sealed partial class MazdaClient
     private readonly PrivateStore store;
     private readonly Session session;
     private readonly TimeProvider time;
-    private readonly string? pin;
+    private readonly string? pin, loginEmail, loginPassword;
     private string? pendingEmail, pendingToken, pendingRefresh;
     private volatile AuthStatus status;
     internal AuthStatus Auth
@@ -37,12 +37,14 @@ internal sealed partial class MazdaClient
     internal RequestStats Stats { get; } = new();
     internal DateTimeOffset? Cooldown => session.RetryAfter;
     internal MazdaClient(HttpClient auth, HttpClient api, PrivateStore store, TimeProvider time,
-        bool httpOtp = false, string? passcode = null, bool configured = true)
+        bool httpOtp = false, string? passcode = null, bool configured = true, string? email = null, string? password = null)
     {
         this.auth = auth;
         this.api = api;
         this.store = store;
         this.time = time;
+        loginEmail = email;
+        loginPassword = password;
         pin = passcode is { Length: 6 } && passcode.All(char.IsAsciiDigit) ? passcode : null;
         session = store.Load();
         var stored = session.Token is { Length: > 0 } && session.RefreshToken is { Length: > 0 };
@@ -117,6 +119,18 @@ internal sealed partial class MazdaClient
         finally { Stats.Add(new(time.GetUtcNow(), op, http, time.GetElapsedTime(start).TotalMilliseconds, failure)); }
     }
 
+    private async Task<JsonElement> Login(string email, string password, CancellationToken ct)
+    {
+        using var key = session.OpenKey();
+        return await Post("login", "cma-app-auth/api/login/email-pass-in/v2", new
+        {
+            loginTime = Timestamp,
+            email = WireCrypto.Encrypt(email),
+            password = WireCrypto.Encrypt(password),
+            pubKey = WireCrypto.Encode(key.ExportSubjectPublicKeyInfo())
+        }, null, ct, true);
+    }
+
     internal async Task Bootstrap(string? email, string? password, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
@@ -128,14 +142,7 @@ internal sealed partial class MazdaClient
             session.OtpRetry = time.GetUtcNow().AddMinutes(1);
             store.Save(session);
             status = status with { State = "needs_bootstrap", OtpRetryAfterAt = session.OtpRetry, OtpExpiresAt = null, ErrorCode = null };
-            using var key = session.OpenKey();
-            var data = await Post("login", "cma-app-auth/api/login/email-pass-in/v2", new
-            {
-                loginTime = Timestamp,
-                email = WireCrypto.Encrypt(email),
-                password = WireCrypto.Encrypt(password),
-                pubKey = WireCrypto.Encode(key.ExportSubjectPublicKeyInfo())
-            }, null, ct, true);
+            var data = await Login(email, password, ct);
             var (token, refresh) = Tokens(data);
             if (data.Field("emailVerify").ValueKind == JsonValueKind.False)
             {
@@ -187,7 +194,8 @@ internal sealed partial class MazdaClient
     {
         if (data.Field("token") is { ValueKind: JsonValueKind.String } token &&
             data.Field("refreshToken") is { ValueKind: JsonValueKind.String } refresh &&
-            token.ToString().Length > 0 && !token.ToString().Any(char.IsControl) && refresh.ToString().Length > 0)
+            !string.IsNullOrWhiteSpace(token.GetString()) && !token.ToString().Any(char.IsControl) &&
+            !string.IsNullOrWhiteSpace(refresh.GetString()) && !refresh.ToString().Any(char.IsControl))
             return (token.ToString(), refresh.ToString());
         throw new CloudError("credentials_rejected", 401);
     }
@@ -202,6 +210,29 @@ internal sealed partial class MazdaClient
             Logins: status.Logins + (renewal ? 0 : 1), Renewals: status.Renewals + (renewal ? 1 : 0));
     }
 
+    private async Task Renew(CancellationToken ct)
+    {
+        JsonElement data;
+        try
+        {
+            data = await Post("refresh", "cma-app-auth/api/auth/refresh-token",
+                new { refreshToken = session.RefreshToken }, session.Token, ct, true);
+        }
+        catch (CloudError e) when (e.Code == "credentials_rejected" &&
+            !string.IsNullOrWhiteSpace(loginEmail) && !string.IsNullOrEmpty(loginPassword))
+        {
+            var now = time.GetUtcNow();
+            if (session.ReloginRetryAfter > now || Cooldown > now) throw;
+            // Reserve the attempt before sending credentials, including across restarts.
+            session.ReloginRetryAfter = now.AddMinutes(10);
+            store.Save(session);
+            data = await Login(loginEmail, loginPassword, ct);
+            if (data.Field("emailVerify").ValueKind != JsonValueKind.False) throw;
+        }
+        var (token, refresh) = Tokens(data);
+        Activate(token, refresh, renewal: true);
+    }
+
     // All callers hold gate for the entire transaction, including token rotation.
     private async Task<JsonElement> Api(string op, string path, object body, CancellationToken ct, bool replay = true)
     {
@@ -211,10 +242,7 @@ internal sealed partial class MazdaClient
             try { return await Post(op, path, body, session.Token, ct); }
             catch (CloudError e) when (e.Code == "credentials_rejected")
             {
-                var rotated = await Post("refresh", "cma-app-auth/api/auth/refresh-token",
-                    new { refreshToken = session.RefreshToken }, session.Token, ct, true);
-                var (token, refresh) = Tokens(rotated);
-                Activate(token, refresh, true);
+                await Renew(ct);
                 if (!replay) throw new CloudError("upstream_unavailable");
                 return await Post(op, path, body, session.Token, ct);
             }
